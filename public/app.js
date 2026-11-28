@@ -1,5 +1,6 @@
 import { composePrompt } from '/shared/presets.js';
 import { estimateCost } from '/shared/pricing.js';
+import { createPreview, installFilters } from '/preview.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -168,16 +169,27 @@ function applyVideoModel(prefix) {
 const vForm = $('#video-form');
 const v = state.video;
 
+// 프리셋 카드: 마우스를 올리면(터치 기기에선 선택하면) 미니 장면이 해당 무빙으로 재생된다
+const tilePreviews = new Set();
 function presetTile(p, kind) {
   const list = kind === 'camera' ? v.camera : kind === 'effects' ? v.effects : null;
   const selected = kind === 'styles' ? v.style === p.id : list.includes(p.id);
-  const emoji = kind === 'effects' ? FX_EMOJI[p.id] || '✨' : STYLE_EMOJI[p.id] || '🎨';
-  const stage = kind === 'camera'
-    ? h('div', { class: 'stage' }, h('div', { class: `scene a-${p.anim}` }, h('div', { class: 'subject' })))
-    : h('div', { class: 'stage' }, emoji);
-  const tile = h('button', { type: 'button', class: `preset ${kind === 'camera' ? '' : kind === 'effects' ? 'fx' : 'st'} ${selected ? 'selected' : ''}`, title: p.prompt },
-    stage, h('div', { class: 'name' }, p.label));
+  const pv = createPreview();
+  tilePreviews.add(pv);
+  const motion = kind === 'camera' ? [p.id] : ['static'];
+  if (kind === 'effects') pv.setEffects([p.id]);
+  if (kind === 'styles') pv.setStyle(p.id);
+  const stage = h('div', { class: 'stage' }, pv.el, h('span', { class: 'play-hint' }, '▶ 미리보기'));
+  const tile = h('button', { type: 'button', class: `preset ${selected ? 'selected' : ''}`, title: `${p.label}\n${p.desc}\n\n프롬프트에 들어가는 문장:\n${p.prompt || '(없음)'}`, 'aria-pressed': selected ? 'true' : 'false' },
+    stage, h('div', { class: 'name' }, p.label), h('div', { class: 'desc' }, p.desc || ''));
   if (kind === 'camera' && selected) tile.append(h('span', { class: 'order' }, v.camera.indexOf(p.id) + 1));
+  if (selected) pv.play(motion); else pv.still(motion);
+  const start = () => pv.play(motion);
+  const end = () => { if (!tile.classList.contains('selected')) pv.still(motion); };
+  tile.addEventListener('mouseenter', start);
+  tile.addEventListener('focus', start);
+  tile.addEventListener('mouseleave', end);
+  tile.addEventListener('blur', end);
   tile.addEventListener('click', () => {
     if (kind === 'styles') v.style = v.style === p.id ? 'none' : p.id;
     else if (list.includes(p.id)) list.splice(list.indexOf(p.id), 1);
@@ -191,16 +203,46 @@ function presetTile(p, kind) {
   });
   return tile;
 }
-const FX_EMOJI = { slow_motion: '🐢', hyperlapse: '⏩', disintegration: '🌫️', levitation: '🪽', explosion: '💥', melting: '🫠', glitch: '📺', fire: '🔥', water_splash: '💦', neon_glow: '🌃', snow: '❄️', morph: '🧬', freeze: '🧊', lens_flare: '🌟' };
-const STYLE_EMOJI = { none: '⭕', cinematic: '🎞️', commercial: '💎', documentary: '📹', anime: '🌸', '3d_animation': '🧸', noir: '🕵️', vhs: '📼', music_video: '🎤', ugc: '🤳' };
 
 function renderPresets() {
   const grid = $('#preset-grid');
   const kind = state.tab;
   const list = kind === 'camera' ? state.presets.camera : kind === 'effects' ? state.presets.effects : state.presets.styles;
+  for (const pv of tilePreviews) pv.stop();
+  tilePreviews.clear();
+  const focusedIdx = [...grid.children].indexOf(document.activeElement);
   grid.replaceChildren(...list.map((p) => presetTile(p, kind)));
-  $('#tab-hint').textContent = { camera: '카메라 무빙은 최대 2개까지 순서대로 연결됩니다. 카드에 마우스를 올리면 움직임 미리보기.', effects: '이펙트는 최대 3개까지 겹칠 수 있어요.', styles: '룩(Look)을 하나 고르세요.' }[kind];
+  if (focusedIdx >= 0) grid.children[focusedIdx]?.focus({ preventScroll: true });
+  $('#tab-hint').textContent = {
+    camera: '카드에 마우스를 올리면 그 무빙을 미니 장면으로 보여줘요. 최대 2개까지 순서대로 이어집니다.',
+    effects: '카드에 마우스를 올리면 이펙트를 미리 볼 수 있어요. 최대 3개까지 겹칠 수 있어요.',
+    styles: '룩(Look)을 하나 고르세요. 카드 색감이 실제 톤의 대략적인 느낌이에요.',
+  }[kind];
 }
+
+// 큰 미리보기: 지금 고른 카메라 무빙(순서대로) + 이펙트 + 스타일 조합
+let hero = null;
+function updateHero() {
+  if (!hero) {
+    hero = createPreview();
+    $('#hero-stage').append(hero.el);
+  }
+  const find = (arr, id) => arr.find((x) => x.id === id);
+  const cams = v.camera.map((id) => find(state.presets.camera, id)).filter(Boolean);
+  const fx = v.effects.map((id) => find(state.presets.effects, id)).filter(Boolean);
+  const st = v.style !== 'none' ? find(state.presets.styles, v.style) : null;
+  const key = JSON.stringify([v.camera, v.effects, v.style]);
+  if (hero.key !== key) {
+    hero.key = key;
+    hero.setEffects(v.effects);
+    hero.setStyle(v.style);
+    hero.play(v.camera.length ? v.camera : ['static']);
+  }
+  const parts = [cams.map((c) => c.label).join(' → '), fx.map((f) => f.label).join(' + '), st?.label].filter(Boolean);
+  $('#hero-title').textContent = parts.length ? parts.join('  ·  ') : '고정 샷 (프리셋을 고르면 여기서 조합을 미리 볼 수 있어요)';
+  $('#hero-desc').textContent = cams.length ? cams.map((c) => c.desc).join(' 이어서 ') : fx[0]?.desc || st?.desc || '아래 카메라 무빙 · 이펙트 · 스타일 카드에 마우스를 올려보세요.';
+}
+
 $$('#preset-tabs button').forEach((b) => b.addEventListener('click', () => {
   state.tab = b.dataset.tab;
   $$('#preset-tabs button').forEach((x) => x.classList.toggle('active', x === b));
@@ -217,6 +259,7 @@ function updateVideoSummary() {
   ];
   sel.replaceChildren(...chips.map(([t, rm]) => h('span', { class: 'chip' }, t, h('button', { type: 'button', onclick: () => { rm(); renderPresets(); updateVideoSummary(); } }, '✕'))));
   $('#v-final').textContent = finalVideoPrompt() || '(프롬프트를 입력하세요)';
+  if (state.presets.camera.length) updateHero();
   const m = state.videoModels.find((x) => x.id === $('#v-model').value);
   const est = estimateCost(m?.pricing_skus, { duration: $('#v-duration').value, resolution: $('#v-resolution').value, generate_audio: $('#v-audio').value === 'false' ? false : true });
   const n = Number($('#v-variations').value) || 1;
@@ -622,6 +665,7 @@ async function loadModels(refresh = false) {
 // ------------------------------------------------------------------ 시작
 (async function init() {
   try {
+    installFilters();
     state.presets = await api('/api/presets');
     $('#i-style').replaceChildren(...state.presets.styles.map((s) => h('option', { value: s.id }, s.label)));
     renderPresets();
