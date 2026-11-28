@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ShotForge — AI 영상 스튜디오</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23c8ff3d'/><path d='M12 9l12 7-12 7z' fill='%23111'/></svg>" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="logo">▶</span> ShotForge</div>
+    <nav>
+      <button data-view="video" class="active"><span>🎬</span>영상 생성</button>
+      <button data-view="image"><span>🖼️</span>이미지 생성</button>
+      <button data-view="lipsync"><span>🗣️</span>립싱크 · 토킹</button>
+      <button data-view="library"><span>📚</span>라이브러리 <em id="active-count" hidden></em></button>
+      <button data-view="settings"><span>⚙️</span>설정</button>
+    </nav>
+    <div class="key-status" id="key-status">API 키 확인 중…</div>
+  </aside>
+
+  <main>
+    <!-- ======================= 영상 ======================= -->
+    <section class="view" id="view-video">
+      <div class="studio">
+        <form class="composer" id="video-form" autocomplete="off">
+          <h2>영상 생성</h2>
+          <label class="field">
+            <span>모델</span>
+            <select name="model" id="v-model"></select>
+            <small class="hint" id="v-model-hint"></small>
+          </label>
+
+          <div class="frames">
+            <div class="drop" data-slot="first" tabindex="0">
+              <input type="file" accept="image/*" hidden />
+              <div class="drop-empty"><b>시작 프레임</b><small>이미지 → 영상 (선택)</small></div>
+            </div>
+            <div class="drop" data-slot="last" tabindex="0">
+              <input type="file" accept="image/*" hidden />
+              <div class="drop-empty"><b>끝 프레임</b><small>시작→끝 전환 (선택)</small></div>
+            </div>
+          </div>
+          <details class="refs-box">
+            <summary>레퍼런스 이미지 <small>(캐릭터·스타일 참고, 최대 4장)</small></summary>
+            <div class="refs" id="v-refs"></div>
+          </details>
+
+          <label class="field">
+            <span>프롬프트</span>
+            <textarea name="prompt" id="v-prompt" rows="5" placeholder="예) 비 내리는 서울 골목, 노란 우비를 입은 소녀가 카메라를 향해 천천히 돌아본다"></textarea>
+          </label>
+          <div class="row gap">
+            <button type="button" class="ghost" id="v-enhance">✨ 프롬프트 강화</button>
+            <label class="check"><input type="checkbox" id="v-raw" /> 프리셋 무시 (프롬프트 그대로)</label>
+          </div>
+
+          <div class="selected-presets" id="v-selected"></div>
+
+          <div class="grid3">
+            <label class="field"><span>길이</span><select name="duration" id="v-duration"></select></label>
+            <label class="field"><span>해상도</span><select name="resolution" id="v-resolution"></select></label>
+            <label class="field"><span>비율</span><select name="aspect_ratio" id="v-aspect"></select></label>
+          </div>
+          <div class="grid3">
+            <label class="field"><span>오디오</span>
+              <select name="generate_audio" id="v-audio"><option value="">모델 기본값</option><option value="true">켜기</option><option value="false">끄기</option></select>
+            </label>
+            <label class="field"><span>시드</span><input name="seed" id="v-seed" type="number" placeholder="랜덤" /></label>
+            <label class="field"><span>개수</span><select name="variations" id="v-variations"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+          </div>
+          <details>
+            <summary>최종 프롬프트 미리보기</summary>
+            <pre class="final-prompt" id="v-final"></pre>
+          </details>
+          <div class="generate-bar">
+            <span class="estimate" id="v-estimate"></span>
+            <button type="submit" class="primary" id="v-submit">생성하기</button>
+          </div>
+        </form>
+
+        <div class="canvas">
+          <div class="tabs" id="preset-tabs">
+            <button data-tab="camera" class="active">🎥 카메라 무빙</button>
+            <button data-tab="effects">💥 이펙트</button>
+            <button data-tab="styles">🎨 스타일</button>
+          </div>
+          <p class="tab-hint" id="tab-hint">카메라 무빙은 최대 2개까지 순서대로 연결됩니다.</p>
+          <div class="preset-grid" id="preset-grid"></div>
+          <h3 class="section-title">최근 결과</h3>
+          <div class="feed" id="video-feed"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= 이미지 ======================= -->
+    <section class="view" id="view-image" hidden>
+      <div class="studio">
+        <form class="composer" id="image-form" autocomplete="off">
+          <h2>이미지 생성</h2>
+          <p class="muted">영상의 시작 프레임(키 비주얼)을 먼저 만들고 바로 영상으로 이어갈 수 있어요.</p>
+          <label class="field"><span>모델</span><select name="model" id="i-model"></select></label>
+          <label class="field"><span>프롬프트</span>
+            <textarea name="prompt" id="i-prompt" rows="5" placeholder="예) 네온 불빛 아래 서 있는 사이버펑크 탐정, 영화 포스터 구도"></textarea>
+          </label>
+          <div class="row gap"><button type="button" class="ghost" id="i-enhance">✨ 프롬프트 강화</button></div>
+          <label class="field"><span>스타일</span><select name="style" id="i-style"></select></label>
+          <div class="grid3">
+            <label class="field"><span>비율</span><select name="aspect_ratio" id="i-aspect"></select></label>
+            <label class="field"><span>해상도</span><select name="resolution" id="i-resolution"></select></label>
+            <label class="field"><span>개수</span><select name="count"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+          </div>
+          <details class="refs-box">
+            <summary>레퍼런스 이미지 <small>(인물 일관성·편집용)</small></summary>
+            <div class="refs" id="i-refs"></div>
+          </details>
+          <div class="generate-bar"><span class="estimate"></span><button type="submit" class="primary">이미지 생성</button></div>
+        </form>
+        <div class="canvas">
+          <h3 class="section-title">최근 이미지</h3>
+          <div class="feed" id="image-feed"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= 립싱크 ======================= -->
+    <section class="view" id="view-lipsync" hidden>
+      <div class="studio">
+        <form class="composer" id="lipsync-form" autocomplete="off">
+          <h2>립싱크 · 토킹 아바타</h2>
+          <p class="muted">인물 사진 + 음성 파일로 말하는 영상을 만듭니다. OpenRouter 에서 오디오 레퍼런스는 현재 <b>Seedance 2.x</b> 계열 모델만 지원합니다.</p>
+          <label class="field"><span>모델</span><select name="model" id="l-model"></select></label>
+          <div class="frames">
+            <div class="drop" data-slot="portrait" tabindex="0">
+              <input type="file" accept="image/*" hidden />
+              <div class="drop-empty"><b>인물 사진</b><small>정면 얼굴 권장</small></div>
+            </div>
+            <div class="drop audio" data-slot="audio" tabindex="0">
+              <input type="file" accept="audio/*" hidden />
+              <div class="drop-empty"><b>음성 파일</b><small>mp3 · wav · m4a</small></div>
+            </div>
+          </div>
+          <label class="field"><span>연기 지시</span>
+            <textarea name="prompt" id="l-prompt" rows="4" placeholder="예) 밝게 웃으며 카메라를 보고 제품을 소개한다. 자연스러운 손동작."></textarea>
+          </label>
+          <div class="grid3">
+            <label class="field"><span>길이</span><select name="duration" id="l-duration"></select></label>
+            <label class="field"><span>해상도</span><select name="resolution" id="l-resolution"></select></label>
+            <label class="field"><span>비율</span><select name="aspect_ratio" id="l-aspect"></select></label>
+          </div>
+          <div class="generate-bar"><span class="estimate" id="l-estimate"></span><button type="submit" class="primary">토킹 영상 생성</button></div>
+        </form>
+        <div class="canvas">
+          <h3 class="section-title">최근 립싱크</h3>
+          <div class="feed" id="lipsync-feed"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= 라이브러리 ======================= -->
+    <section class="view" id="view-library" hidden>
+      <div class="library-head">
+        <h2>라이브러리</h2>
+        <div class="filters" id="lib-filters">
+          <button data-f="all" class="active">전체</button>
+          <button data-f="video">영상</button>
+          <button data-f="image">이미지</button>
+          <button data-f="active">진행 중</button>
+          <button data-f="fav">★ 즐겨찾기</button>
+        </div>
+        <input type="search" id="lib-search" placeholder="프롬프트 검색" />
+        <span class="muted" id="lib-total"></span>
+      </div>
+      <div class="feed library" id="library-feed"></div>
+    </section>
+
+    <!-- ======================= 설정 ======================= -->
+    <section class="view" id="view-settings" hidden>
+      <form class="settings" id="settings-form" autocomplete="off">
+        <h2>설정</h2>
+        <label class="field"><span>OpenRouter API 키</span>
+          <input type="password" name="api_key" id="s-key" placeholder="sk-or-v1-…" />
+          <small class="hint" id="s-key-hint"></small>
+        </label>
+        <label class="field"><span>API 주소</span>
+          <input name="base_url" id="s-base" placeholder="https://openrouter.ai/api/v1" />
+          <small class="hint">테스트용 목 서버: http://127.0.0.1:4010/api/v1</small>
+        </label>
+        <label class="field"><span>프롬프트 강화용 LLM 모델</span>
+          <input name="enhancer_model" id="s-enhancer" placeholder="openai/gpt-5-mini" />
+        </label>
+        <div class="row gap">
+          <button type="submit" class="primary">저장</button>
+          <button type="button" class="ghost" id="s-clear-key">키 삭제</button>
+          <button type="button" class="ghost" id="s-refresh">모델 목록 새로고침</button>
+        </div>
+        <p class="muted">API 키는 이 컴퓨터의 <code>data/db.json</code> 에만 저장되며 브라우저로 다시 전송되지 않습니다.</p>
+      </form>
+    </section>
+  </main>
+
+  <dialog id="viewer">
+    <div class="viewer-body"></div>
+    <form method="dialog"><button class="close" aria-label="닫기">✕</button></form>
+  </dialog>
+  <div id="toasts"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

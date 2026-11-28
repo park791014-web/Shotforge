@@ -1,0 +1,15 @@
+{
+  "name": "shotforge",
+  "version": "0.1.0",
+  "description": "OpenRouter 기반 AI 영상 생성 스튜디오 (Higgsfield 스타일 카메라 프리셋·이미지→영상·립싱크·라이브러리)",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "mock": "node mock/mock-openrouter.js",
+    "dev:mock": "node test/run-with-mock.js",
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT"
+}
