@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 
 const PORT = Number(process.env.MOCK_PORT || 4010);
 const POLLS_TO_COMPLETE = Number(process.env.MOCK_POLLS || 2);
@@ -107,6 +108,6 @@ export function startMock(port = PORT) {
   return new Promise((r) => server.listen(port, '127.0.0.1', () => r(server)));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   startMock().then(() => console.log(`🧪 Mock OpenRouter → http://127.0.0.1:${PORT}/api/v1`));
 }
