@@ -3,6 +3,8 @@
 OpenRouter API 하나로 돌아가는 **Higgsfield 스타일 AI 영상 스튜디오**입니다.
 설치할 패키지가 없습니다. Node.js 20 이상만 있으면 됩니다.
 
+▶ 카메라 무빙 미리보기 시연 영상: [docs/preview-demo.mp4](docs/preview-demo.mp4)
+
 ## 주요 기능
 
 | 기능 | 설명 |
